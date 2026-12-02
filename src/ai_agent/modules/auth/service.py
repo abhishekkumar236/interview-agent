@@ -13,6 +13,7 @@ from ai_agent.modules.auth.errors import (
     InvalidCredentialsError,
     InvalidRefreshTokenError,
     NotAuthenticatedError,
+    PasswordIncorrectError,
 )
 from ai_agent.modules.auth.models import User
 from ai_agent.modules.auth.passwords import PasswordHasher
@@ -92,6 +93,16 @@ class AuthService:
         if user is None:  # valid token, but the account is gone
             raise NotAuthenticatedError("user from access token not found")
         return user
+
+    async def check_password(self, user_id: UUID, password: str) -> None:
+        """For risky actions (deleting the account): a stolen access token alone isn't enough."""
+        user = await self.get_user(user_id)
+        if not await self._passwords.verify(user.password_hash, password):
+            raise PasswordIncorrectError("password check failed")
+
+    async def delete_user(self, user_id: UUID) -> None:
+        await self._users.delete(user_id)
+        await self._session.commit()
 
     async def _revoke_family_if_reused(self, token_hash: bytes, now: datetime) -> None:
         token = await self._refresh_tokens.get_by_hash(token_hash)

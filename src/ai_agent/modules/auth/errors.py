@@ -27,3 +27,10 @@ class NotAuthenticatedError(AppError):
 
     def headers(self) -> dict[str, str]:
         return {"WWW-Authenticate": "Bearer"}
+
+
+class PasswordIncorrectError(AppError):
+    # 403, not 401: the user is signed in; this action needs the password as well.
+    status = 403
+    code = "password_incorrect"
+    title = "The password is incorrect."

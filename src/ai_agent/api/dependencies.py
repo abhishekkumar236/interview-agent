@@ -13,20 +13,26 @@ from ai_agent.db.database import Database
 from ai_agent.llm.openai_compatible import OpenAICompatibleProvider
 from ai_agent.llm.provider import LLMProvider
 
-# Shared building blocks that every module's routes can depend on.
-# Database and Redis are created once in main.lifespan and kept on app.state.
+# Shared building blocks for the API and the worker.
+# Database and Redis are created once in main.lifespan and kept on app.state;
+# the @lru_cache ones are built once per process on first use.
 
 
 @lru_cache
-def get_llm_provider() -> LLMProvider:
+def get_openai_client() -> AsyncOpenAI:
+    """One HTTP connection pool to the model provider, shared by chat and embeddings."""
     settings = get_settings()
-    client = AsyncOpenAI(
+    return AsyncOpenAI(
         api_key=settings.llm_api_key.get_secret_value(),
         base_url=settings.llm_base_url,
         timeout=settings.llm_timeout_seconds,
         max_retries=0,  # we build our own retries in M6
     )
-    return OpenAICompatibleProvider(client, settings.llm_model)
+
+
+@lru_cache
+def get_llm_provider() -> LLMProvider:
+    return OpenAICompatibleProvider(get_openai_client(), get_settings().llm_model)
 
 
 def get_database(request: Request) -> Database:

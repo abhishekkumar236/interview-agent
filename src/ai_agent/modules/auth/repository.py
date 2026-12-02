@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,6 +30,10 @@ class UserRepository:
 
     async def get(self, user_id: UUID) -> User | None:
         return await self._session.get(User, user_id)
+
+    async def delete(self, user_id: UUID) -> None:
+        """Every row that references the user goes too (ON DELETE CASCADE)."""
+        await self._session.execute(delete(User).where(User.id == user_id))
 
 
 class RefreshTokenRepository:

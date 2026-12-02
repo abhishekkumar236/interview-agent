@@ -1,16 +1,22 @@
 """
 Shared test setup. Tests run against the real Postgres and Redis from docker-compose,
-but on separate stores: the ai_agent_test database and Redis db 1 (TEST_* in .env).
-Each test starts with empty tables and an empty Redis, so rate-limit counters don't leak.
+but on separate stores: the ai_agent_test database and Redis db 1 (TEST_* in .env),
+and a temporary folder for uploaded files. Each test starts with empty tables, an empty
+Redis (so rate-limit counters don't leak) and no files. The embedder is always a fake:
+tests never call Gemini.
 """
 
 import asyncio
 import os
+import shutil
+import tempfile
 from collections.abc import AsyncIterator
+from pathlib import Path
 
 import pytest
 from alembic import command
 from alembic.config import Config
+from fakes import FakeEmbedder
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
@@ -19,9 +25,17 @@ from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from ai_agent.api.dependencies import get_rate_limiter
+from ai_agent.core.config import get_settings
+from ai_agent.core.rate_limit import RateLimiter
 from ai_agent.db.base import Base
 from ai_agent.db.database import Database
 from ai_agent.main import create_app
+from ai_agent.modules.documents import build_document_processor
+from ai_agent.modules.documents.dependencies import get_embedder
+from ai_agent.modules.documents.processor import DocumentProcessor
+
+FROZEN_RATE_LIMIT_TIME = 1_800_000_010.0  # a whole minute is 1_800_000_000; +10 s
 
 
 class StoreUrls(BaseSettings):
@@ -43,6 +57,7 @@ def pytest_configure(config: pytest.Config) -> None:
         )
     os.environ["DATABASE_URL"] = database_url
     os.environ["REDIS_URL"] = redis_url
+    os.environ["STORAGE_DIR"] = tempfile.mkdtemp(prefix="ai-agent-test-files-")
 
 
 @pytest.fixture(scope="session")
@@ -53,15 +68,37 @@ async def app() -> AsyncIterator[FastAPI]:
     application = create_app()
     async with application.router.lifespan_context(application):
         yield application
+    shutil.rmtree(os.environ["STORAGE_DIR"], ignore_errors=True)
 
 
 @pytest.fixture
-async def client(app: FastAPI) -> AsyncIterator[AsyncClient]:
+def embedder() -> FakeEmbedder:
+    return FakeEmbedder()
+
+
+@pytest.fixture
+async def client(app: FastAPI, embedder: FakeEmbedder) -> AsyncIterator[AsyncClient]:
     await _clear_data(app)
+    app.dependency_overrides[get_embedder] = lambda: embedder
+    # 10 s into a rate-limit minute, always: with the real clock, a test sending 121
+    # requests sometimes crossed into the next minute, its counter reset, and no 429 came.
+    app.dependency_overrides[get_rate_limiter] = lambda: RateLimiter(
+        app.state.redis, clock=lambda: FROZEN_RATE_LIMIT_TIME
+    )
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as http:
         yield http
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def processor(app: FastAPI, embedder: FakeEmbedder) -> DocumentProcessor:
+    """What the worker runs, wired to the test database and the same fake embedder."""
+    return build_document_processor(app.state.database, embedder, get_settings())
+
+
+def storage_dir() -> Path:
+    return Path(os.environ["STORAGE_DIR"])
 
 
 async def _drop_schema(url: str) -> None:
@@ -87,3 +124,5 @@ async def _clear_data(app: FastAPI) -> None:
         await session.commit()
     redis: Redis = app.state.redis
     await redis.flushdb()
+    for entry in storage_dir().iterdir():
+        shutil.rmtree(entry)

@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 import uvicorn
@@ -11,11 +11,11 @@ from ai_agent.api.routes.health import router as health_router
 from ai_agent.core.config import get_settings
 from ai_agent.core.logging import RequestContextMiddleware, configure_logging
 from ai_agent.db.database import Database
-from ai_agent.modules import auth, profiles
+from ai_agent.modules import account, auth, documents, profiles
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """Opens the connection pools at startup and closes them at shutdown."""
     settings = get_settings()
     database = Database(
@@ -46,6 +46,8 @@ def create_app() -> FastAPI:
     app.include_router(health_router)
     app.include_router(auth.router)
     app.include_router(profiles.router)
+    app.include_router(documents.router)
+    app.include_router(account.router)
     app.include_router(chat_router)
     register_error_handlers(app)
     return app

@@ -8,7 +8,7 @@ from sqlalchemy.orm import DeclarativeBase
 # unique email on users -> "uq_users_email"; profiles.user_id -> users.id -> "fk_profiles_user_id_users"
 NAMING_CONVENTION = {
     "ix": "ix_%(column_0_label)s",
-    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    "uq": "uq_%(table_name)s_%(column_0_N_name)s",  # every column: uq_documents_user_id_kind_sha256
     "ck": "ck_%(table_name)s_%(constraint_name)s",
     "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
     "pk": "pk_%(table_name)s",

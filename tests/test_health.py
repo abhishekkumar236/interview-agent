@@ -2,11 +2,16 @@ import json
 import logging
 
 import pytest
+from fastapi import FastAPI
 from httpx import AsyncClient
 from redis.asyncio import Redis
 
 from ai_agent.core.logging import JsonFormatter, request_id_var
-from ai_agent.core.rate_limit import RateLimiter, RateLimiterUnavailableError
+from ai_agent.core.rate_limit import (
+    RateLimitedError,
+    RateLimiter,
+    RateLimiterUnavailableError,
+)
 
 
 async def test_health_check(client: AsyncClient) -> None:
@@ -67,3 +72,20 @@ def test_json_log_line_has_request_id_and_extra_fields() -> None:
     assert line["message"] == "request"
     assert line["request_id"] == "abc12345"
     assert line["status"] == 200
+
+
+async def test_rate_limit_counter_starts_again_in_the_next_window(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    """Why the API tests freeze the clock: a burst that crosses a minute boundary resets."""
+    now = [1_800_000_059.5]  # half a second before a minute ends
+    limiter = RateLimiter(app.state.redis, clock=lambda: now[0])
+    for _ in range(3):
+        await limiter.hit("user:1", limit=3)
+
+    with pytest.raises(RateLimitedError) as caught:
+        await limiter.hit("user:1", limit=3)
+    now[0] = 1_800_000_060.1  # the next minute
+    await limiter.hit("user:1", limit=3)  # allowed again: a fresh counter
+
+    assert caught.value.retry_after_seconds == 1

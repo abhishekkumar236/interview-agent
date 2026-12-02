@@ -42,3 +42,11 @@ async def query_value(app: FastAPI, sql: str) -> Any:
     database: Database = app.state.database
     async with database.session() as session:
         return await session.scalar(text(sql))
+
+
+async def query_row(app: FastAPI, sql: str) -> tuple[Any, ...]:
+    """SELECT on the test database; returns the first row as a tuple."""
+    database: Database = app.state.database
+    async with database.session() as session:
+        row = (await session.execute(text(sql))).one()
+        return tuple(row)

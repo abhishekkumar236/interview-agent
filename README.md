@@ -12,6 +12,7 @@ Needs Docker and [uv](https://docs.astral.sh/uv/).
 docker compose up -d --wait     # Postgres 18 + pgvector on 127.0.0.1:5433, Redis on 127.0.0.1:6381
 uv run alembic upgrade head     # create/upgrade the tables in the dev database
 uv run ai-agent                 # API on http://127.0.0.1:3001, docs at /docs
+uv run ai-agent-worker          # in a second terminal: processes uploaded documents
 ```
 
 `.env` holds every setting (see `src/ai_agent/core/config.py`). Use `127.0.0.1` rather than
@@ -31,17 +32,24 @@ uv run alembic check                   # models and migrations match
 In `/docs`: `POST /v1/auth/register` → `POST /v1/auth/login` → press **Authorize** and paste
 the `access_token` → `PUT /v1/profile` → `GET /v1/me`.
 
+Documents (worker running): `POST /v1/documents` (a PDF/DOCX resume, `kind=resume`) →
+`GET /v1/documents/{id}` until `status` is `ready` → `GET /v1/documents/{id}/search?q=leadership`.
+
 ## Layout
 
 ```
 src/ai_agent/
-  core/       config, errors, JSON logging, rate limiter
+  core/       config, errors, JSON logging, rate limiter, file storage
   db/         SQLAlchemy base + connection pool
-  llm/        LLMProvider port + OpenAI-compatible adapter (Gemini, Groq, Ollama)
+  llm/        LLMProvider + Embedder ports, OpenAI-compatible adapters (Gemini, Groq, Ollama)
   api/        shared dependencies, error handlers, health + chat playground routes
   modules/    one folder per feature: router -> service -> repository -> models
     auth/       register, login, refresh, logout, /v1/me
     profiles/   GET/PUT /v1/profile
+    documents/  upload, parse, chunk, embed (worker + Postgres job queue), search, delete
+    account/    DELETE /v1/me (erase everything)
+  worker.py   the background worker process
 migrations/   Alembic, one table per migration
-tests/        real Postgres + Redis (test stores), fakes for the LLM
+tests/        real Postgres + Redis (test stores), fakes for the LLM and embeddings
+data/files/   uploaded files (git-ignored)
 ```

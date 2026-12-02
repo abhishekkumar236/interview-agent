@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -34,6 +35,22 @@ class Settings(BaseSettings):
 
     auth_rate_limit_per_minute: int = 10  # per client IP, on the /v1/auth endpoints
     user_rate_limit_per_minute: int = 120  # per signed-in user, on every other endpoint
+
+    # Same provider and key as the chat model. Vector size is fixed by the
+    # migration (EMBEDDING_DIMENSIONS), not configurable.
+    embedding_model: str = "gemini-embedding-2"
+
+    storage_dir: Path = Path("data/files")
+    document_max_bytes: int = 5 * 1024 * 1024
+    document_max_pages: int = 20  # resumes and job descriptions are short
+    document_max_chars: int = 100_000  # extracted text
+    document_upload_rate_limit_per_minute: int = 10  # per user; uploads cost embeddings
+
+    worker_poll_seconds: float = 1.0  # idle wait between queue checks
+    job_lease_seconds: int = 120  # a crashed worker's job is picked up again after this
+    job_max_attempts: int = 5
+    job_retry_base_seconds: float = 5  # doubles each attempt: 5, 10, 20, 40 (+ jitter)
+    job_retry_max_seconds: float = 300
 
 
 @lru_cache
