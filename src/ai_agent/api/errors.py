@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException
 
+from ai_agent.agent.loop import AgentStepLimitError, InvalidStructuredOutputError
 from ai_agent.core.errors import AppError
 from ai_agent.llm.provider import (
     LLMError,
@@ -25,6 +26,16 @@ LLM_ERRORS: dict[type[Exception], tuple[int, str, str]] = {
         503,
         "llm_unavailable",
         "The assistant is temporarily unavailable.",
+    ),
+    AgentStepLimitError: (
+        502,
+        "agent_step_limit",
+        "The assistant could not finish this step.",
+    ),
+    InvalidStructuredOutputError: (
+        502,
+        "llm_invalid_output",
+        "The assistant gave an unusable answer. Try again.",
     ),
 }
 LLM_ERROR_DEFAULT = (502, "llm_error", "The assistant could not answer.")
@@ -66,16 +77,32 @@ def llm_problem(exc: Exception, path: str) -> Problem:
     return Problem(title=title, status=status, code=code)
 
 
+def app_problem(exc: AppError) -> Problem:
+    level = logging.WARNING if exc.status >= 500 else logging.INFO
+    logger.log(level, "request failed: code=%s detail=%s", exc.code, exc)
+    return Problem(title=exc.title, status=exc.status, code=exc.code)
+
+
+def problem_for(exc: Exception, path: str) -> Problem:
+    """
+    For failures after a streamed response has started (the status is already 200):
+    the same Problem Details a normal response would carry, sent as an `error` event.
+    """
+    if isinstance(exc, LLMError):
+        return llm_problem(exc, path)
+    if isinstance(exc, AppError):
+        return app_problem(exc)
+    logger.error("unhandled error in stream: path=%s", path, exc_info=exc)
+    return Problem(title="Something went wrong.", status=500, code="internal_error")
+
+
 async def handle_llm_error(request: Request, exc: Exception) -> JSONResponse:
     return problem_response(llm_problem(exc, request.url.path))
 
 
 async def handle_app_error(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, AppError)  # registered for AppError only
-    level = logging.WARNING if exc.status >= 500 else logging.INFO
-    logger.log(level, "request failed: code=%s detail=%s", exc.code, exc)
-    problem = Problem(title=exc.title, status=exc.status, code=exc.code)
-    return problem_response(problem, exc.headers())
+    return problem_response(app_problem(exc), exc.headers())
 
 
 async def handle_validation_error(request: Request, exc: Exception) -> JSONResponse:

@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
-from fakes import FakeEmbedder
+from fakes import FakeEmbedder, ScriptedProvider
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
@@ -25,7 +25,7 @@ from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from ai_agent.api.dependencies import get_rate_limiter
+from ai_agent.api.dependencies import get_llm_provider, get_rate_limiter
 from ai_agent.core.config import get_settings
 from ai_agent.core.rate_limit import RateLimiter
 from ai_agent.db.base import Base
@@ -77,9 +77,18 @@ def embedder() -> FakeEmbedder:
 
 
 @pytest.fixture
-async def client(app: FastAPI, embedder: FakeEmbedder) -> AsyncIterator[AsyncClient]:
+def model() -> ScriptedProvider:
+    """The chat model for this test: add replies to `model.replies`. Empty = any call fails."""
+    return ScriptedProvider()
+
+
+@pytest.fixture
+async def client(
+    app: FastAPI, embedder: FakeEmbedder, model: ScriptedProvider
+) -> AsyncIterator[AsyncClient]:
     await _clear_data(app)
     app.dependency_overrides[get_embedder] = lambda: embedder
+    app.dependency_overrides[get_llm_provider] = lambda: model
     # 10 s into a rate-limit minute, always: with the real clock, a test sending 121
     # requests sometimes crossed into the next minute, its counter reset, and no 429 came.
     app.dependency_overrides[get_rate_limiter] = lambda: RateLimiter(

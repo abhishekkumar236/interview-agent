@@ -35,6 +35,11 @@ the `access_token` → `PUT /v1/profile` → `GET /v1/me`.
 Documents (worker running): `POST /v1/documents` (a PDF/DOCX resume, `kind=resume`) →
 `GET /v1/documents/{id}` until `status` is `ready` → `GET /v1/documents/{id}/search?q=leadership`.
 
+Interview (both documents ready): `POST /v1/interviews` → `POST /v1/interviews/{id}/continue` (streams the first
+question) → `POST /v1/interviews/{id}/answers` with `{"question_number": 1, "answer": "..."}` (streams the evaluation
+and the next question) → … → `GET /v1/interviews/{id}` for the transcript. Swagger shows streamed responses only at
+the end; `curl -N` shows them live.
+
 ## Layout
 
 ```
@@ -42,11 +47,13 @@ src/ai_agent/
   core/       config, errors, JSON logging, rate limiter, file storage
   db/         SQLAlchemy base + connection pool
   llm/        LLMProvider + Embedder ports, OpenAI-compatible adapters (Gemini, Groq, Ollama)
-  api/        shared dependencies, error handlers, health + chat playground routes
+  agent/      Tool, Toolbox and the Agent loop (streamed text or validated JSON)
+  api/        shared dependencies, error handlers, health routes
   modules/    one folder per feature: router -> service -> repository -> models
     auth/       register, login, refresh, logout, /v1/me
     profiles/   GET/PUT /v1/profile
     documents/  upload, parse, chunk, embed (worker + Postgres job queue), search, delete
+    interviews/ the mock interview: plan, ask, evaluate, summarise (streamed)
     account/    DELETE /v1/me (erase everything)
   worker.py   the background worker process
 migrations/   Alembic, one table per migration

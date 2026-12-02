@@ -52,6 +52,13 @@ class Settings(BaseSettings):
     job_retry_base_seconds: float = 5  # doubles each attempt: 5, 10, 20, 40 (+ jitter)
     job_retry_max_seconds: float = 300
 
+    interview_max_agent_steps: int = 4  # model calls per step, tool rounds included
+    # Another request for the same interview waits (409) while a step holds the lease;
+    # if the process dies mid-step, the lease runs out and the step can be retried.
+    interview_lease_seconds: int = 180
+    # Per user, on /continue and /answers (each costs model calls).
+    interview_rate_limit_per_minute: int = 10
+
 
 @lru_cache
 def get_settings() -> Settings:

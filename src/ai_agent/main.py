@@ -6,12 +6,11 @@ from fastapi import FastAPI
 from redis.asyncio import Redis
 
 from ai_agent.api.errors import register_error_handlers
-from ai_agent.api.routes.chat import router as chat_router
 from ai_agent.api.routes.health import router as health_router
 from ai_agent.core.config import get_settings
 from ai_agent.core.logging import RequestContextMiddleware, configure_logging
 from ai_agent.db.database import Database
-from ai_agent.modules import account, auth, documents, profiles
+from ai_agent.modules import account, auth, documents, interviews, profiles
 
 
 @asynccontextmanager
@@ -47,8 +46,8 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(profiles.router)
     app.include_router(documents.router)
+    app.include_router(interviews.router)
     app.include_router(account.router)
-    app.include_router(chat_router)
     register_error_handlers(app)
     return app
 

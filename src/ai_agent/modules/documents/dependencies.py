@@ -8,6 +8,7 @@ from ai_agent.api.dependencies import (
     RateLimiterDep,
     SessionDep,
     SettingsDep,
+    get_database,
     get_openai_client,
 )
 from ai_agent.core.config import Settings, get_settings
@@ -20,6 +21,7 @@ from ai_agent.modules.documents.chunking import TextChunker
 from ai_agent.modules.documents.models import EMBEDDING_DIMENSIONS
 from ai_agent.modules.documents.parsing import DocumentParser
 from ai_agent.modules.documents.processor import DocumentProcessor
+from ai_agent.modules.documents.reader import DocumentReader
 from ai_agent.modules.documents.repository import DocumentRepository
 from ai_agent.modules.documents.service import DocumentService
 
@@ -49,16 +51,21 @@ def get_document_service(
     settings: SettingsDep,
     storage: Annotated[FileStorage, Depends(get_file_storage)],
     parser: Annotated[DocumentParser, Depends(get_document_parser)],
-    embedder: Annotated[Embedder, Depends(get_embedder)],
 ) -> DocumentService:
     return DocumentService(
         session=session,
         documents=DocumentRepository(session),
         storage=storage,
         parser=parser,
-        embedder=embedder,
         max_bytes=settings.document_max_bytes,
     )
+
+
+def get_document_reader(
+    database: Annotated[Database, Depends(get_database)],
+    embedder: Annotated[Embedder, Depends(get_embedder)],
+) -> DocumentReader:
+    return DocumentReader(database, embedder)
 
 
 async def limit_uploads(
@@ -88,3 +95,4 @@ def build_document_processor(
 
 
 DocumentServiceDep = Annotated[DocumentService, Depends(get_document_service)]
+DocumentReaderDep = Annotated[DocumentReader, Depends(get_document_reader)]

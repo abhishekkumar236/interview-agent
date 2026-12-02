@@ -6,7 +6,11 @@ from fastapi import APIRouter, Depends, Form, Query, Response, UploadFile
 
 from ai_agent.api.dependencies import SettingsDep
 from ai_agent.modules.auth import CurrentUserId
-from ai_agent.modules.documents.dependencies import DocumentServiceDep, limit_uploads
+from ai_agent.modules.documents.dependencies import (
+    DocumentReaderDep,
+    DocumentServiceDep,
+    limit_uploads,
+)
 from ai_agent.modules.documents.schemas import (
     DocumentDetailResponse,
     DocumentKind,
@@ -109,12 +113,12 @@ async def delete_document(
 async def search_document(
     document_id: UUID,
     user_id: CurrentUserId,
-    documents: DocumentServiceDep,
+    reader: DocumentReaderDep,
     q: Annotated[str, Query(min_length=1, max_length=500)],
     limit: Annotated[int, Query(ge=1, le=20)] = 5,
 ) -> SearchResponse:
     """The parts of the document closest in meaning to `q`. The interviewer (M3) uses the same search."""
-    matches = await documents.search(user_id, document_id, q, limit)
+    matches = await reader.search(user_id, document_id, q, limit)
     return SearchResponse(
         results=[
             SearchResult(ordinal=m.ordinal, text=m.text, score=round(m.score, 4))

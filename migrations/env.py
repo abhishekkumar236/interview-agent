@@ -16,6 +16,7 @@ from ai_agent.db.base import Base
 # Importing the models registers their tables on Base.metadata, for --autogenerate.
 from ai_agent.modules.auth import models as _auth_models  # noqa: F401
 from ai_agent.modules.documents import models as _document_models  # noqa: F401
+from ai_agent.modules.interviews import models as _interview_models  # noqa: F401
 from ai_agent.modules.profiles import models as _profile_models  # noqa: F401
 
 config = context.config

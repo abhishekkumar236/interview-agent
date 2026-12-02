@@ -4,10 +4,8 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai_agent.core.storage import FileStorage
-from ai_agent.llm.embeddings import Embedder
 from ai_agent.modules.documents.errors import (
     DocumentNotFoundError,
-    DocumentNotReadyError,
     DocumentTooLargeError,
     EmptyDocumentError,
     UnsupportedFileTypeError,
@@ -15,13 +13,13 @@ from ai_agent.modules.documents.errors import (
 )
 from ai_agent.modules.documents.models import Document
 from ai_agent.modules.documents.parsing import DocumentParser
-from ai_agent.modules.documents.repository import ChunkMatch, DocumentRepository
+from ai_agent.modules.documents.repository import DocumentRepository
 
 
 class DocumentService:
     """
-    The user-facing side: upload, list, get, delete, search. Processing happens later,
-    in the worker (DocumentProcessor), so uploads return at once.
+    The user-facing side: upload, list, get, delete. Processing happens later, in the
+    worker (DocumentProcessor), so uploads return at once. Search is in DocumentReader.
     """
 
     def __init__(
@@ -30,14 +28,12 @@ class DocumentService:
         documents: DocumentRepository,
         storage: FileStorage,
         parser: DocumentParser,
-        embedder: Embedder,
         max_bytes: int,
     ) -> None:
         self._session = session
         self._documents = documents
         self._storage = storage
         self._parser = parser
-        self._embedder = embedder
         self._max_bytes = max_bytes
 
     async def upload(
@@ -111,12 +107,3 @@ class DocumentService:
     async def delete_all_files(self, user_id: UUID) -> None:
         """For account deletion: the rows go with the user (cascade), the files go here."""
         await self._storage.delete_prefix(f"documents/{user_id}")
-
-    async def search(
-        self, user_id: UUID, document_id: UUID, query: str, limit: int
-    ) -> list[ChunkMatch]:
-        document = await self.get(user_id, document_id)
-        if document.status != "ready":
-            raise DocumentNotReadyError(f"status {document.status}")
-        [query_vector] = await self._embedder.embed([query])
-        return await self._documents.search([document.id], query_vector, limit)

@@ -19,6 +19,10 @@ class ProfileService:
         self._session = session
         self._profiles = profiles
 
+    async def find(self, user_id: UUID) -> Profile | None:
+        """For other modules: the profile, or None if the user hasn't made one."""
+        return await self._profiles.get(user_id)
+
     async def get(self, user_id: UUID) -> Profile:
         profile = await self._profiles.get(user_id)
         if profile is None:

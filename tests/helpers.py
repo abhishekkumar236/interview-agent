@@ -1,3 +1,4 @@
+import json
 from typing import Any
 
 from fastapi import FastAPI
@@ -50,3 +51,15 @@ async def query_row(app: FastAPI, sql: str) -> tuple[Any, ...]:
     async with database.session() as session:
         row = (await session.execute(text(sql))).one()
         return tuple(row)
+
+
+def parse_events(body: str) -> list[tuple[str, Any]]:
+    """'event: token\\ndata: {"text": "Hi"}\\n\\n' -> [("token", {"text": "Hi"})]"""
+    events: list[tuple[str, Any]] = []
+    for block in body.strip().split("\n\n"):
+        fields = dict(
+            line.split(": ", 1) for line in block.splitlines() if ": " in line
+        )
+        if "event" in fields:  # skips keep-alive comments
+            events.append((fields["event"], json.loads(fields["data"])))
+    return events
