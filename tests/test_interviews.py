@@ -5,7 +5,14 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from fakes import ScriptedProvider, json_reply, text, tool_calls
+from fakes import (
+    FakeTranscriber,
+    ScriptedProvider,
+    json_reply,
+    make_wav,
+    text,
+    tool_calls,
+)
 from fastapi import FastAPI
 from helpers import (
     bearer,
@@ -17,6 +24,7 @@ from helpers import (
 )
 from httpx import AsyncClient
 
+from ai_agent.core.config import get_settings
 from ai_agent.llm.provider import LLMTimeoutError
 from ai_agent.modules.documents.processor import DocumentProcessor
 from ai_agent.modules.interviews.errors import LeaseLostError
@@ -676,3 +684,171 @@ async def test_a_step_whose_lease_was_taken_over_cannot_save(
     await store.save_plan(fast, plan(3).model_dump())
 
     assert await query_value(app, "SELECT plan IS NOT NULL FROM interviews")
+
+
+# --- spoken answers ---
+
+
+async def answer_by_voice(
+    session: Session, interview_id: str, audio: bytes, number: int = 1
+) -> tuple[int, list[tuple[str, Any]]]:
+    response = await session.client.post(
+        f"/v1/interviews/{interview_id}/answers/audio",
+        data={"question_number": str(number)},
+        files={"audio": ("answer.wav", audio, "audio/wav")},
+        headers=session.headers,
+    )
+    if response.status_code != 200:
+        return response.status_code, [("problem", response.json())]
+    return 200, parse_events(response.text)
+
+
+async def started_interview(session: Session, model: ScriptedProvider) -> str:
+    interview_id = await session.start()
+    model.replies += [json_reply(plan(3)), text(Q1)]
+    await session.step(interview_id)
+    return interview_id
+
+
+async def test_a_spoken_answer_is_transcribed_then_evaluated_like_a_typed_one(
+    session: Session, model: ScriptedProvider, transcriber: FakeTranscriber
+) -> None:
+    interview_id = await started_interview(session, model)
+    audio = make_wav()
+    model.replies += [json_reply(evaluation(4)), text(Q2)]
+
+    status, events = await answer_by_voice(session, interview_id, audio)
+
+    assert status == 200
+    assert names(events) == [
+        "status",
+        "transcript",
+        "status",
+        "evaluation",
+        "token",
+        "question",
+        "done",
+    ]
+    assert data(events, "status") == {"stage": "transcribing", "tool": None}
+    assert data(events, "transcript") == {"number": 1, "text": transcriber.text}
+    assert transcriber.received == [audio]
+    # The question goes along as context, so names in it are spelled right.
+    assert transcriber.contexts == [Q1]
+    # The evaluator is told the answer was transcribed, so misheard words cost nothing.
+    assert "transcribed automatically" in model.calls[-2].messages[0].content
+    # The evaluator graded the transcript, fenced like any answer.
+    assert (
+        f"<answer>\n{transcriber.text}\n</answer>"
+        in model.calls[-2].messages[1].content
+    )
+    saved = await session.get(interview_id)
+    assert saved["turns"][0]["answer"] == transcriber.text
+
+
+@pytest.mark.parametrize(
+    ("audio", "code"),
+    [
+        (b"\x89PNG\r\n\x1a\n" + b"0" * 64, "unsupported_audio"),
+        (b"RIFF" + b"0" * 64, "unsupported_audio"),  # RIFF, but not WAVE
+        (b"", "unsupported_audio"),
+    ],
+)
+async def test_audio_that_isnt_wav_is_refused_before_anything_else(
+    session: Session,
+    model: ScriptedProvider,
+    transcriber: FakeTranscriber,
+    app: FastAPI,
+    audio: bytes,
+    code: str,
+) -> None:
+    interview_id = await started_interview(session, model)
+
+    status, problem = await answer_by_voice(session, interview_id, audio)
+
+    assert (status, problem[0][1]["code"]) == (415, code)
+    assert transcriber.received == []
+    assert await query_value(app, "SELECT lease_id FROM interviews") is None
+
+
+async def test_a_recording_over_the_limit_is_refused(
+    session: Session, model: ScriptedProvider, transcriber: FakeTranscriber
+) -> None:
+    interview_id = await started_interview(session, model)
+    too_big = make_wav() + bytes(get_settings().audio_answer_max_bytes)
+
+    status, problem = await answer_by_voice(session, interview_id, too_big)
+
+    assert (status, problem[0][1]["code"]) == (413, "audio_too_large")
+    assert transcriber.received == []
+
+
+async def test_silence_tells_the_user_nothing_was_heard_and_keeps_the_question(
+    session: Session,
+    model: ScriptedProvider,
+    transcriber: FakeTranscriber,
+    app: FastAPI,
+) -> None:
+    interview_id = await started_interview(session, model)
+    transcriber.text = ""
+
+    _, events = await answer_by_voice(session, interview_id, make_wav())
+
+    assert names(events) == ["status", "error"]
+    assert data(events, "error")["code"] == "no_speech"
+    assert await query_row(
+        app, "SELECT status, current_number, lease_id FROM interviews"
+    ) == ("awaiting_answer", 1, None)
+
+
+async def test_a_transcript_over_the_answer_limit_is_rejected(
+    session: Session, model: ScriptedProvider, transcriber: FakeTranscriber
+) -> None:
+    interview_id = await started_interview(session, model)
+    transcriber.text = "word " * 1001  # 5005 characters
+
+    _, events = await answer_by_voice(session, interview_id, make_wav())
+
+    assert data(events, "error")["code"] == "answer_too_long"
+
+
+async def test_a_transcription_failure_keeps_the_question_waiting(
+    session: Session,
+    model: ScriptedProvider,
+    transcriber: FakeTranscriber,
+    app: FastAPI,
+) -> None:
+    interview_id = await started_interview(session, model)
+    transcriber.error = LLMTimeoutError("slow")
+
+    _, events = await answer_by_voice(session, interview_id, make_wav())
+
+    assert data(events, "error")["code"] == "llm_timeout"
+    assert await query_value(app, "SELECT answer FROM interview_turns") is None
+    assert await query_value(app, "SELECT lease_id FROM interviews") is None
+
+
+async def test_a_spoken_answer_for_the_wrong_question_is_refused(
+    session: Session, model: ScriptedProvider, transcriber: FakeTranscriber
+) -> None:
+    interview_id = await started_interview(session, model)
+
+    status, problem = await answer_by_voice(session, interview_id, make_wav(), number=2)
+
+    assert (status, problem[0][1]["code"]) == (409, "question_mismatch")
+    assert transcriber.received == []
+
+
+async def test_nobody_can_answer_someone_elses_interview_by_voice(
+    session: Session,
+    model: ScriptedProvider,
+    client: AsyncClient,
+    processor: DocumentProcessor,
+    transcriber: FakeTranscriber,
+) -> None:
+    interview_id = await started_interview(session, model)
+    ravi = await new_session(client, processor, "ravi@example.com")
+
+    status, _ = await answer_by_voice(ravi, interview_id, make_wav())
+
+    assert status == 404
+    assert transcriber.received == []

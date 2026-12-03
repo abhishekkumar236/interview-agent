@@ -58,6 +58,8 @@ class Settings(BaseSettings):
     interview_lease_seconds: int = 180
     # Per user, on /continue and /answers (each costs model calls).
     interview_rate_limit_per_minute: int = 10
+    # A spoken answer: WAV, 16 kHz mono from the browser (~1.9 MB a minute), so ~5 minutes.
+    audio_answer_max_bytes: int = 10 * 1024 * 1024
 
 
 @lru_cache

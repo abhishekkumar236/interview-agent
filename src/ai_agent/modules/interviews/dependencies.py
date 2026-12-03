@@ -3,19 +3,25 @@ from datetime import timedelta
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends
+from fastapi import Depends, Form, UploadFile
 
 from ai_agent.api.dependencies import (
     RateLimiterDep,
     SettingsDep,
     get_database,
     get_llm_provider,
+    get_transcriber,
 )
 from ai_agent.db.database import Database
 from ai_agent.llm.provider import LLMProvider
+from ai_agent.llm.transcription import Transcriber
 from ai_agent.modules.auth import CurrentUserId
 from ai_agent.modules.documents import DocumentReaderDep
 from ai_agent.modules.interviews.engine import InterviewEngine
+from ai_agent.modules.interviews.errors import (
+    AudioTooLargeError,
+    UnsupportedAudioError,
+)
 from ai_agent.modules.interviews.models import Interview
 from ai_agent.modules.interviews.prompts import InterviewPrompts
 from ai_agent.modules.interviews.schemas import AnswerRequest
@@ -43,11 +49,17 @@ def get_interview_service(
 def get_interview_engine(
     store: StoreDep,
     provider: Annotated[LLMProvider, Depends(get_llm_provider)],
+    transcriber: Annotated[Transcriber, Depends(get_transcriber)],
     reader: DocumentReaderDep,
     settings: SettingsDep,
 ) -> InterviewEngine:
     return InterviewEngine(
-        store, provider, reader, InterviewPrompts(), settings.interview_max_agent_steps
+        store,
+        provider,
+        reader,
+        transcriber,
+        InterviewPrompts(),
+        settings.interview_max_agent_steps,
     )
 
 
@@ -88,6 +100,33 @@ async def interview_for_answer(
     interview = await interviews.open_for_answer(
         user_id, interview_id, body.question_number
     )
+    try:
+        yield interview
+    finally:
+        await interviews.release(interview)
+
+
+async def read_audio_answer(audio: UploadFile, settings: SettingsDep) -> bytes:
+    """
+    The recording, checked before anything else happens: at most AUDIO_ANSWER_MAX_BYTES,
+    and WAV by its first bytes ("RIFF....WAVE"), whatever the file name or type claims.
+    """
+    data = await audio.read(settings.audio_answer_max_bytes + 1)
+    if len(data) > settings.audio_answer_max_bytes:
+        raise AudioTooLargeError(f"over {settings.audio_answer_max_bytes} bytes")
+    if len(data) < 44 or data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+        raise UnsupportedAudioError("not a WAV file")
+    return data
+
+
+async def interview_for_audio_answer(
+    interview_id: UUID,
+    question_number: Annotated[int, Form(ge=1, le=10)],
+    audio: Annotated[bytes, Depends(read_audio_answer)],  # checked before the lease
+    user_id: CurrentUserId,
+    interviews: InterviewServiceDep,
+) -> AsyncGenerator[Interview, None]:
+    interview = await interviews.open_for_answer(user_id, interview_id, question_number)
     try:
         yield interview
     finally:

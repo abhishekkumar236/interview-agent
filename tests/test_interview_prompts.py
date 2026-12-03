@@ -88,3 +88,16 @@ def test_role_falls_back_to_the_job_description_without_a_profile() -> None:
     [system, _] = InterviewPrompts().evaluate({}, ITEM, "Q?", "A")
 
     assert "for the role in the job description" in system.content
+
+
+def test_a_spoken_answer_is_judged_on_meaning_not_on_transcription_mistakes() -> None:
+    prompts = InterviewPrompts()
+
+    [spoken, _] = prompts.evaluate(
+        CANDIDATE, ITEM, "Q?", "At Castrol Foods...", spoken=True
+    )
+    [typed, _] = prompts.evaluate(CANDIDATE, ITEM, "Q?", "At Kestrel Foods...")
+
+    assert "transcribed automatically" in spoken.content
+    assert "never lower the score" in spoken.content
+    assert "transcribed automatically" not in typed.content

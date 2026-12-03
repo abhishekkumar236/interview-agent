@@ -1,6 +1,6 @@
-# ai-agent: mock interview coach (backend)
+# ai-agent: mock interview coach
 
-FastAPI backend for a mock-interview coach for any field. See [docs/plan.md](docs/plan.md) for the
+FastAPI backend and Next.js web app (`web/`, see [web/README.md](web/README.md)) for a mock-interview coach for any field. See [docs/plan.md](docs/plan.md) for the
 milestones, [docs/decisions.md](docs/decisions.md) for why things are built the way they are, and
 `docs/m<N>-walkthrough.md` to read the code bottom-up.
 

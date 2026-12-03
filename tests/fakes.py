@@ -1,6 +1,8 @@
 import asyncio
 import hashlib
+import io
 import re
+import wave
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 
@@ -16,6 +18,7 @@ from ai_agent.llm.provider import (
     ToolCall,
     ToolSpec,
 )
+from ai_agent.llm.transcription import Transcriber
 from ai_agent.modules.documents.models import EMBEDDING_DIMENSIONS
 
 
@@ -137,3 +140,33 @@ def tool_calls(*calls: tuple[str, str]) -> ChatMessage:
             for i, (name, arguments) in enumerate(calls)
         ],
     )
+
+
+class FakeTranscriber(Transcriber):
+    """Returns `text` for any audio (or raises `error`), and keeps what it was given."""
+
+    def __init__(self, text: str = "I led a team of six and cut costs by 28%.") -> None:
+        self.text = text
+        self.error: Exception | None = None
+        self.received: list[bytes] = []
+        self.contexts: list[str] = []
+
+    async def transcribe(self, wav_audio: bytes, context: str = "") -> str:
+        self.received.append(wav_audio)
+        self.contexts.append(context)
+        if self.error is not None:
+            raise self.error
+        return self.text
+
+
+def make_wav(seconds: float = 0.2, rate: int = 16_000) -> bytes:
+    """A real (silent) WAV file: 16-bit mono PCM."""
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes(
+            bytes(2 * int(seconds * rate))
+        )  # silence: 2 zero bytes per sample
+    return buffer.getvalue()

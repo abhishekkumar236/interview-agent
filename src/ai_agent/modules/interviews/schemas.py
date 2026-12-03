@@ -113,7 +113,7 @@ class StatusEvent(BaseModel):
     """Progress, so the client can show "Planning..." or "Searching your resume..."."""
 
     name: ClassVar[str] = "status"
-    stage: Literal["planning", "searching", "evaluating", "summarising"]
+    stage: Literal["planning", "searching", "transcribing", "evaluating", "summarising"]
     tool: str | None = None
 
 
@@ -121,6 +121,14 @@ class TokenEvent(BaseModel):
     """A piece of the question as it's written. The `question` event that follows has the final text."""
 
     name: ClassVar[str] = "token"
+    text: str
+
+
+class TranscriptEvent(BaseModel):
+    """What we heard in a spoken answer; this text is then evaluated as the answer."""
+
+    name: ClassVar[str] = "transcript"
+    number: int
     text: str
 
 
@@ -141,5 +149,10 @@ class SummaryEvent(InterviewSummary):
 
 
 InterviewEvent = (
-    StatusEvent | TokenEvent | QuestionEvent | EvaluationEvent | SummaryEvent
+    StatusEvent
+    | TokenEvent
+    | QuestionEvent
+    | EvaluationEvent
+    | SummaryEvent
+    | TranscriptEvent
 )

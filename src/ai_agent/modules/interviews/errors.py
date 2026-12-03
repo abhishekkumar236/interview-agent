@@ -39,3 +39,27 @@ class LeaseLostError(AppError):
     status = 409
     code = "interview_busy"
     title = "This interview is already working on a step. Try again in a moment."
+
+
+class UnsupportedAudioError(AppError):
+    status = 415
+    code = "unsupported_audio"
+    title = "Send the spoken answer as WAV audio."
+
+
+class AudioTooLargeError(AppError):
+    status = 413
+    code = "audio_too_large"
+    title = "That recording is too long. Keep answers under about 4 minutes."
+
+
+class NoSpeechError(AppError):
+    status = 422
+    code = "no_speech"
+    title = "We couldn't hear an answer. Check your microphone and try again."
+
+
+class AnswerTooLongError(AppError):
+    status = 422
+    code = "answer_too_long"
+    title = "That answer is too long. Keep it under about 4 minutes."

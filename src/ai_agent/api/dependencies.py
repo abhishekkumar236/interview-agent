@@ -10,8 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ai_agent.core.config import Settings, get_settings
 from ai_agent.core.rate_limit import RateLimiter
 from ai_agent.db.database import Database
-from ai_agent.llm.openai_compatible import OpenAICompatibleProvider
+from ai_agent.llm.openai_compatible import (
+    OpenAICompatibleProvider,
+    OpenAICompatibleTranscriber,
+)
 from ai_agent.llm.provider import LLMProvider
+from ai_agent.llm.transcription import Transcriber
 
 # Shared building blocks for the API and the worker.
 # Database and Redis are created once in main.lifespan and kept on app.state;
@@ -33,6 +37,12 @@ def get_openai_client() -> AsyncOpenAI:
 @lru_cache
 def get_llm_provider() -> LLMProvider:
     return OpenAICompatibleProvider(get_openai_client(), get_settings().llm_model)
+
+
+@lru_cache
+def get_transcriber() -> Transcriber:
+    # The chat model reads audio too; a dedicated speech model can replace it here.
+    return OpenAICompatibleTranscriber(get_openai_client(), get_settings().llm_model)
 
 
 def get_database(request: Request) -> Database:

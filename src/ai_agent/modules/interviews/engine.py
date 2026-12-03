@@ -10,10 +10,13 @@ from ai_agent.agent.loop import (
 )
 from ai_agent.agent.tools import Toolbox
 from ai_agent.llm.provider import LLMError, LLMProvider, TextDelta
+from ai_agent.llm.transcription import Transcriber
 from ai_agent.modules.documents import DocumentNotFoundError, DocumentReader
+from ai_agent.modules.interviews.errors import AnswerTooLongError, NoSpeechError
 from ai_agent.modules.interviews.models import Interview
 from ai_agent.modules.interviews.prompts import InterviewPrompts
 from ai_agent.modules.interviews.schemas import (
+    ANSWER_MAX_CHARS,
     Evaluation,
     EvaluationEvent,
     InterviewEvent,
@@ -24,6 +27,7 @@ from ai_agent.modules.interviews.schemas import (
     SummaryEvent,
     SummaryText,
     TokenEvent,
+    TranscriptEvent,
 )
 from ai_agent.modules.interviews.store import InterviewStore
 from ai_agent.modules.interviews.tools import interview_tools
@@ -50,12 +54,14 @@ class InterviewEngine:
         store: InterviewStore,
         provider: LLMProvider,
         reader: DocumentReader,
+        transcriber: Transcriber,
         prompts: InterviewPrompts,
         max_steps: int,
     ) -> None:
         self._store = store
         self._provider = provider
         self._reader = reader
+        self._transcriber = transcriber
         self._prompts = prompts
         self._max_steps = max_steps
 
@@ -80,7 +86,7 @@ class InterviewEngine:
             yield event
 
     async def submit_answer(
-        self, interview: Interview, number: int, answer: str
+        self, interview: Interview, number: int, answer: str, spoken: bool = False
     ) -> AsyncGenerator[InterviewEvent, None]:
         """Evaluates the answer, saves it, then runs the next step (question or summary)."""
         turns = await self._store.turns(interview.id)
@@ -89,7 +95,9 @@ class InterviewEngine:
 
         yield StatusEvent(stage="evaluating")
         evaluation = await self._tool_agent(interview).run_structured(
-            self._prompts.evaluate(interview.candidate, item, turn.question, answer),
+            self._prompts.evaluate(
+                interview.candidate, item, turn.question, answer, spoken=spoken
+            ),
             Evaluation,
         )
         last = number == interview.question_count
@@ -106,6 +114,25 @@ class InterviewEngine:
         yield EvaluationEvent(number=number, **evaluation.model_dump())
 
         async for event in self._next_step(interview):
+            yield event
+
+    async def submit_audio_answer(
+        self, interview: Interview, number: int, wav_audio: bytes
+    ) -> AsyncGenerator[InterviewEvent, None]:
+        """
+        A spoken answer: transcribe it, show what we heard, then the same steps as a typed
+        answer. The audio is only passed to the transcriber; it is never stored or logged.
+        """
+        yield StatusEvent(stage="transcribing")
+        turns = await self._store.turns(interview.id)
+        question = turns[number - 1].question
+        text = await self._transcriber.transcribe(wav_audio, context=question)
+        if not text:
+            raise NoSpeechError("empty transcript")
+        if len(text) > ANSWER_MAX_CHARS:
+            raise AnswerTooLongError(f"{len(text)} characters")
+        yield TranscriptEvent(number=number, text=text)
+        async for event in self.submit_answer(interview, number, text, spoken=True):
             yield event
 
     async def _next_step(

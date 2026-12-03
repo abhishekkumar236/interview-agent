@@ -2,7 +2,7 @@ from collections.abc import AsyncGenerator, AsyncIterator
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Form, Query, Request, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from ai_agent.api.errors import problem_for
@@ -11,8 +11,10 @@ from ai_agent.modules.interviews.dependencies import (
     InterviewEngineDep,
     InterviewServiceDep,
     interview_for_answer,
+    interview_for_audio_answer,
     interview_for_continue,
     limit_interview_steps,
+    read_audio_answer,
 )
 from ai_agent.modules.interviews.models import Interview, InterviewTurn
 from ai_agent.modules.interviews.schemas import (
@@ -116,6 +118,26 @@ async def answer_question(
     engine: InterviewEngineDep,
 ) -> AsyncIterator[ServerSentEvent]:
     events = engine.submit_answer(interview, body.question_number, body.answer)
+    async for event in _sse(events, request.url.path):
+        yield event
+
+
+@router.post(
+    "/{interview_id}/answers/audio",
+    response_class=EventSourceResponse,
+    dependencies=[Depends(limit_interview_steps)],
+    description="A spoken answer (multipart: `question_number`, `audio` as WAV). Streams "
+    "`status` (transcribing), `transcript` {number, text}, then the same events as /answers. "
+    "The audio is transcribed and discarded, never stored.\n" + _STREAM_DOC,
+)
+async def answer_question_by_voice(
+    request: Request,
+    question_number: Annotated[int, Form(ge=1, le=10)],
+    audio: Annotated[bytes, Depends(read_audio_answer)],
+    interview: Annotated[Interview, Depends(interview_for_audio_answer)],
+    engine: InterviewEngineDep,
+) -> AsyncIterator[ServerSentEvent]:
+    events = engine.submit_audio_answer(interview, question_number, audio)
     async for event in _sse(events, request.url.path):
         yield event
 
