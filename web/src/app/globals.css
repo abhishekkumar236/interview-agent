@@ -1,0 +1,190 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Design tokens. One dominant surface (cool grey), one card surface (white), one sharp
+ * accent (blue) for primary actions and active states. Success/warning/destructive are
+ * only for status and scores. Change a colour here; never hard-code one in a component.
+ */
+@theme inline {
+  --font-sans: var(--font-plex-sans);
+  --font-mono: var(--font-plex-mono);
+  --font-heading: var(--font-plex-sans);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  --radius: 0.5rem;
+
+  --background: oklch(0.975 0.004 247);
+  --foreground: oklch(0.21 0.02 256);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.02 256);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.02 256);
+
+  --primary: oklch(0.53 0.215 262);
+  --primary-foreground: oklch(0.99 0.003 262);
+  --secondary: oklch(0.955 0.006 250);
+  --secondary-foreground: oklch(0.27 0.02 256);
+  --muted: oklch(0.955 0.006 250);
+  --muted-foreground: oklch(0.5 0.02 256);
+  --accent: oklch(0.95 0.025 262);
+  --accent-foreground: oklch(0.38 0.15 262);
+
+  --destructive: oklch(0.56 0.2 27);
+  --success: oklch(0.55 0.12 160);
+  --warning: oklch(0.67 0.15 68);
+
+  --border: oklch(0.91 0.008 250);
+  --input: oklch(0.88 0.01 250);
+  --ring: oklch(0.53 0.215 262);
+
+  --chart-1: oklch(0.53 0.215 262);
+  --chart-2: oklch(0.55 0.12 160);
+  --chart-3: oklch(0.67 0.15 68);
+  --chart-4: oklch(0.56 0.2 27);
+  --chart-5: oklch(0.5 0.02 256);
+
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.27 0.02 256);
+  --sidebar-primary: oklch(0.53 0.215 262);
+  --sidebar-primary-foreground: oklch(0.99 0.003 262);
+  --sidebar-accent: oklch(0.95 0.025 262);
+  --sidebar-accent-foreground: oklch(0.38 0.15 262);
+  --sidebar-border: oklch(0.91 0.008 250);
+  --sidebar-ring: oklch(0.53 0.215 262);
+}
+
+.dark {
+  --background: oklch(0.165 0.012 256);
+  --foreground: oklch(0.95 0.006 250);
+  --card: oklch(0.205 0.014 256);
+  --card-foreground: oklch(0.95 0.006 250);
+  --popover: oklch(0.225 0.014 256);
+  --popover-foreground: oklch(0.95 0.006 250);
+
+  --primary: oklch(0.67 0.17 262);
+  --primary-foreground: oklch(0.16 0.02 262);
+  --secondary: oklch(0.255 0.014 256);
+  --secondary-foreground: oklch(0.92 0.006 250);
+  --muted: oklch(0.255 0.014 256);
+  --muted-foreground: oklch(0.7 0.015 256);
+  --accent: oklch(0.28 0.05 262);
+  --accent-foreground: oklch(0.86 0.08 262);
+
+  --destructive: oklch(0.68 0.17 25);
+  --success: oklch(0.72 0.13 160);
+  --warning: oklch(0.78 0.14 75);
+
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.67 0.17 262);
+
+  --chart-1: oklch(0.67 0.17 262);
+  --chart-2: oklch(0.72 0.13 160);
+  --chart-3: oklch(0.78 0.14 75);
+  --chart-4: oklch(0.68 0.17 25);
+  --chart-5: oklch(0.7 0.015 256);
+
+  --sidebar: oklch(0.19 0.013 256);
+  --sidebar-foreground: oklch(0.9 0.006 250);
+  --sidebar-primary: oklch(0.67 0.17 262);
+  --sidebar-primary-foreground: oklch(0.16 0.02 262);
+  --sidebar-accent: oklch(0.28 0.05 262);
+  --sidebar-accent-foreground: oklch(0.86 0.08 262);
+  --sidebar-border: oklch(1 0 0 / 9%);
+  --sidebar-ring: oklch(0.67 0.17 262);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    /* Keep the page from shifting when a scrollbar appears. */
+    scrollbar-gutter: stable;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+@layer utilities {
+  /* Numbers, scores, timestamps: monospace with aligned digits. */
+  .numeric {
+    @apply font-mono tabular-nums;
+  }
+}
+
+/* A blinking caret after text that is still streaming in. */
+@keyframes caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+.streaming-caret::after {
+  content: "";
+  display: inline-block;
+  width: 0.5ch;
+  height: 1.1em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: currentColor;
+  animation: caret-blink 1s step-end infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .streaming-caret::after {
+    animation: none;
+  }
+}

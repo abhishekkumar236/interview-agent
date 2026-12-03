@@ -1,0 +1,6 @@
+src/lib/api/schema.d.ts
+src/lib/api/openapi.json
+.next
+node_modules
+playwright-report
+test-results
